@@ -11,7 +11,9 @@ This repository follows the layout of the course repository (<https://github.com
 
 | Challenge | Video | Rosbag | Code and lap times |
 |---|---|---|---|
-| Challenge 1: 5 static obstacles | [Watch the video](https://youtu.be/raXzAPs4D4o) | [
+| Challenge 1: 5 static obstacles | [Watch the video](https://youtu.be/raXzAPs4D4o) | [source /opt/ros/humble/setup.bash
+ros2 bag info ~/f1tenth_bags/static_obstacles_run_02
+
 LINK) | [`final_project/static_challenge/`](final_project/static_challenge/) |
 | Challenge 2: 3 extra robots | [Watch the video](DYNAMIC_VIDEO_LINK) | [Download the rosbag](DYNAMIC_ROSBAG_LINK) | [`final_project/dynamic_challenge/`](final_project/dynamic_challenge/) |
 
