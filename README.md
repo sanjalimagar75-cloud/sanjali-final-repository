@@ -181,7 +181,8 @@ Five 0.5 m obstacles are drawn on points of the track. See `final_project/static
 
 The standard simulator bridge supports only 2 cars, so I modified `gym_bridge.py` to support 4 (my car plus 3 opponents). The opponents start 5 m, 10 m and 15 m ahead of my car, each running its own Follow-the-Gap at a lower speed (`speed = FACTOR * min(v_steer, v_front)`). See `final_project/dynamic_challenge/README.md`.
 
-![Four vehicles at the start](img/four_vehicle.png)
+![Four vehicles at the start](img)<img width="1213" height="744" alt="four vehicle" src="https://github.com/user-attachments/assets/8fca3117-d7b9-4d97-8a50-5c4ea5d7bede" />
+
 
 *The 4-car start in RViz: my car (small car model, at the rear) and the three opponents (red, blue and yellow boxes) ahead of it in the lane.*
 
