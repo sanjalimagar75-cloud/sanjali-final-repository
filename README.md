@@ -1,312 +1,249 @@
-# F1TENTH Simulator for Autonomous Vehicle Competitions
-The F1TENTH simulator for ROS 2 is a simulation environment designed to test control, navigation, and planning algorithms on a 1/10 scale autonomous vehicle.
+# F1TENTH Final Project: Reactive Follow-the-Gap Controller on Sepang
 
-**Features of the F1TENTH Simulator in ROS 2**
-- Publishes and subscribes to ROS 2 topics, enabling interaction with virtual sensors and actuators.
-- Simulates sensors such as LiDAR and odometry.
-- Compatible with autonomous navigation algorithms.
-- Supports 1 or 2 vehicles simultaneously.
-- For a Spanish version of this file, click [here](README_es.md).
+**Course:** Autonomous Vehicles
+**Student:** Sanjali Roka Magar
+**Track:** Sepang
+**Platform:** Ubuntu 22.04, ROS 2 Humble, F1TENTH simulator (`f1tenth_gym_ros`)
 
-## 1. Simulator Installation
+This repository follows the layout of the course repository (<https://github.com/widegonz/F1Tenth-Repository>) and adds my final project: an individual reactive **Follow-the-Gap** controller, tested in two challenges on the Sepang track.
 
-### 1.1 Install Dependencies and Simulator
-- **ROS 2 Humble**: Follow the instructions [here](https://docs.ros.org/en/humble/Installation/Ubuntu-Install-Debs.html)
-- **F1TENTH Gym**
-```bash
-  git clone https://github.com/f1tenth/f1tenth_gym
-  sudo apt install python3-pip
-  cd f1tenth_gym && pip3 install -e .
+## Evidence: videos, rosbags and results
+
+| Challenge | Video | Rosbag | Code and lap times |
+|---|---|---|---|
+| Challenge 1: 5 static obstacles | [Watch the video](STATIC_VIDEO_LINK) | [Download the rosbag](STATIC_ROSBAG_LINK) | [`final_project/static_challenge/`](final_project/static_challenge/) |
+| Challenge 2: 3 extra robots | [Watch the video](DYNAMIC_VIDEO_LINK) | [Download the rosbag](DYNAMIC_ROSBAG_LINK) | [`final_project/dynamic_challenge/`](final_project/dynamic_challenge/) |
+
+The videos and rosbags are too large for GitHub (a file limit of 100 MB), so they are hosted online and linked above. To replay a rosbag: unzip it, then run `ros2 bag info <folder>` and `ros2 bag play <folder>`. The analysis of each rosbag (bag info, start-line crossings, path and speed plot) is in the `rosbag_analysis/` folder of each challenge.
+
+---
+
+## 1. The Sepang map
+
+![Sepang map](img/Sepang_map.png)
+
+*The Sepang track used in the simulator. The black lines are the walls and the white ribbon between them is the lane.*
+
+Sepang is the track assigned to my group (the course provides Catalunya, Sakhir, Sepang, Zandvoort and SaoPaulo). The simulator loads it from two files placed in `src/f1tenth_gym_ros/maps/`: the image `Sepang_map.png` and the description file `Sepang_map.yaml`. The line `map_path` in `src/f1tenth_gym_ros/config/sim.yaml` points to them without the file extension.
+
+### Map parameters (`Sepang_map.yaml`)
+
+| Parameter | Value | Meaning |
+|---|---|---|
+| `image` | `Sepang_map.png` | Picture of the track, 2000 x 2000 pixels |
+| `resolution` | 0.05944 m/pixel | One pixel is about 6 cm, so the map covers about 118.9 m x 118.9 m |
+| `origin` | (-66.15, -58.74) m | Position of the lower-left pixel in the `map` frame. The map spans x from -66.2 to 52.7 m and y from -58.7 to 60.1 m |
+| `negate` | 0 | Dark pixels are obstacles, light pixels are free |
+| `occupied_thresh` | 0.45 | A pixel above this occupancy value counts as a wall |
+| `free_thresh` | 0.196 | A pixel below this value counts as free space |
+
+To convert a point `(x, y)` in metres to a pixel (`H` = 2000 is the image height), my scripts use:
+
+```
+col = (x - origin_x) / resolution
+row = (H - 1) - (y - origin_y) / resolution
 ```
 
-Install the simulator:
-```bash
-cd $HOME
-git clone https://github.com/widegonz/F1Tenth-Repository.git
+### What the track looks like
+
+- It is a closed circuit with **long straights**, **a tight hairpin** at the end of the long middle straight, a second hairpin-like turn on the left, and several medium-speed curves, including a long diagonal section along the top.
+- **The lane is narrow:** about **2.5 m wide** on the start straight (measured from the map between the two wall lines), and about 2.4 m near the first static obstacle.
+- **A lap is about 550 m** (estimated from the path my car drove) and takes about **146 s** at the speeds used in the static challenge (from the rosbag).
+- **The start** is on the long straight at `(9.23, 0.79)` m, heading -3.06 rad (toward negative x).
+- **Two parts of the track run side by side near the start:** at the start x position there are two lanes about 8 m apart (y = 0.79 and y = -7.59). The area between them is also free space in the image.
+
+### Static obstacle positions
+
+The 5 obstacles of the static challenge are 0.5 m squares drawn on points that the car drove through:
+
+| # | x (m) | y (m) |
+|---|---|---|
+| 1 | -42.69 | -3.59 |
+| 2 | -5.86 | 33.30 |
+| 3 | 20.77 | -11.42 |
+| 4 | -43.36 | -26.01 |
+| 5 | 16.79 | 1.77 |
+
+### Why this map matters for the controller
+
+1. **The map contains only wall lines.** The area outside the track is also white (free) in the image, so a pixel being "free" does not mean it is on the track. My first obstacle placement used this test and put obstacles outside the lane. I fixed it by placing them on points the car had really driven through.
+2. **The narrow lane limits the safety settings.** A 0.45 m bubble and a 1.5 m gap threshold made the car stop in front of obstacle 1, so I use 0.35 m and 0.9 m.
+3. **The parallel lanes confuse a start-line lap counter.** The counter fired on both lanes in one recording and produced false laps. I fixed it with a minimum lap time (section 5).
+4. **The hairpins** are the reason the controller slows down when the steering angle is large.
+
+---
+
+## 2. Repository structure
+
+```
+sanjali-final-repository/
+├── README.md                      # this file
+├── Laboratories/                  # course exercises (from the course repository)
+├── img/                           # images used in this README (Sepang_map.png, four_vehicle.png)
+├── src/
+│   ├── controllers/               # course controller templates
+│   ├── f1tenth_gym_ros/           # simulator package
+│   │   ├── config/sim.yaml        #   map path, number of cars, start poses
+│   │   └── maps/                  #   Sepang_map.png / Sepang_map.yaml and the other maps
+│   ├── path_planning/
+│   └── waypoints/
+├── final_project/
+│   ├── static_challenge/          # Challenge 1: 5 static obstacles
+│   │   ├── follow_the_gap.py
+│   │   ├── draw_static_obstacles.py
+│   │   ├── lap_times.csv
+│   │   ├── rosbag_analysis/
+│   │   └── README.md
+│   ├── dynamic_challenge/         # Challenge 2: 3 extra robots
+│   │   ├── follow_the_gap.py
+│   │   ├── opponents/             #   controllers of the 3 other robots
+│   │   ├── gym_bridge_4cars.py    #   bridge that supports 4 cars
+│   │   ├── sim_4cars.yaml
+│   │   ├── set_4cars.py
+│   │   ├── rosbag_analysis/
+│   │   └── README.md
+│   └── tools/                     # scripts to analyse a rosbag
+└── videos/                        # links to the evidence videos
 ```
 
-https://github.com/user-attachments/assets/984a755c-6259-4271-9f88-51f68e425af5
+---
 
-#### 1.2. Installation of simulator dependencies
-Dependencies are installed using rosdep:
+## 3. Installation
+
+1. Install the simulator by following the course repository tutorial.
+2. Clone this repository and set `map_path` in `src/f1tenth_gym_ros/config/sim.yaml` to your own home folder, pointing at `.../maps/Sepang_map`.
+3. Build. The simulator reads `install/`, not `src/`, so rebuild after every config change:
 
 ```bash
-cd
-sudo apt install python3-rosdep2
-rosdep update
+cd ~/sanjali-final-repository
+colcon build --packages-select f1tenth_gym_ros
+source install/setup.bash
+```
+
+4. If the simulator crashes with `numpy.core.multiarray failed to import`: `pip3 install "numpy<2"`.
+
+Run these two lines in **every** terminal before any ROS command:
+
+```bash
 source /opt/ros/humble/setup.bash
-cd ~/F1Tenth-Repository
-rosdep install -i --from-path src --rosdistro humble -y
+source ~/sanjali-final-repository/install/setup.bash
 ```
 
-https://github.com/user-attachments/assets/4c3ea5fb-4486-459f-beb7-bb7e8efa2a34
+---
 
-#### 1.3. Update Map Path in sim.yaml
+## 4. Approach: Follow-the-Gap
 
-To ensure that the simulator can locate the maps correctly, we need to modify the default path in the `sim.yaml` file, which is as follows:
+Follow-the-Gap needs no localization and no planned path. At every LiDAR scan:
 
-`/home/your_user/F1Tenth-Repository/src/f1tenth_gym_ros/maps/levine`
+1. **Preprocess the scan.** Replace `NaN`/`inf`, cap the range at 5 m, smooth with a 5-beam moving average.
+2. **Limit the field of view** to ±80° in front of the car.
+3. **Find the closest point** and zero out a **safety bubble** around it (0.35 m), because it is the biggest collision risk.
+4. **Find the largest gap.** A beam is free if it sees farther than `min_gap_range` (0.9 m). The longest run of free beams is the gap.
+5. **Choose the target.** Aim at the deepest point of the gap, weighted toward its centre (Hanning window), which avoids the wobble of aiming at the exact middle.
+6. **Smooth the steering:** `steer = alpha * raw + (1 - alpha) * prev_steer`, with `alpha = 0.35`.
+7. **Choose the speed** as the minimum of a steering-based limit (sharper turn, slower) and a limit proportional to the free distance straight ahead (±10°).
 
-In this case, the part that says `your_user` will be replaced with the username that has been set on your computer. Here’s how to do it:
+The controller runs at about 40 Hz although the simulator publishes scans at 250 Hz.
 
-https://github.com/user-attachments/assets/f66baff8-8d29-4306-a2e5-d5a50eb888f3
+| Parameter | Value | Meaning |
+|---|---|---|
+| `max_range` | 5.0 m | LiDAR values are capped here |
+| `bubble_radius` | 0.35 m | Safety bubble around the closest point |
+| `fov` | ±80° | Field of view used |
+| `min_gap_range` | 0.9 m | A beam is free if it sees farther than this |
+| `max_steer` | 0.4189 rad | Steering limit (about 24°) |
+| `alpha` | 0.35 | Steering smoothing |
 
-With the path modified, all we have to do is navigate to the main folder and compile our workspace.
+---
+
+## 5. Lap counter and lap timer
+
+The start line is an invisible line through the start pose `(9.23, 0.79)`, perpendicular to the start heading (-3.06 rad).
+
+- The odometry position from `/ego_racecar/odom` is projected onto the start heading: `s` is the distance along it, `l` the sideways distance.
+- A lap is counted when `s` goes from negative to positive, `|l| < 12 m`, the car has first moved more than 15 m away, and at least 100 s have passed since the last lap.
+- The lap time is the time between two crossings. Each lap is printed and saved to `lap_times.csv`:
+
+```
+LAP 3/10 | time: 146.40 s | best: 145.95 s
+```
+
+**Lesson from the rosbag analysis.** Near the start, a second part of the track runs parallel about 8 m to the side. In one recording the counter fired on both parts, producing false laps of about 48 s between real laps of about 146 s. I found this by listing every start-line crossing (`final_project/tools/crossings.py`) and fixed it with the 100 s minimum lap time.
+
+---
+
+## 6. Challenge 1: static obstacles
+
+Five 0.5 m obstacles are drawn on points of the track. See `final_project/static_challenge/README.md` for the run commands, the evidence and the result.
+
+## 7. Challenge 2: dynamic obstacles
+
+The standard simulator bridge supports only 2 cars, so I modified `gym_bridge.py` to support 4 (my car plus 3 opponents). The opponents start 5 m, 10 m and 15 m ahead of my car, each running its own Follow-the-Gap at a lower speed (`speed = FACTOR * min(v_steer, v_front)`). See `final_project/dynamic_challenge/README.md`.
+
+![Four vehicles at the start](img/four_vehicle.png)
+
+*The 4-car start in RViz: my car (small car model, at the rear) and the three opponents (red, blue and yellow boxes) ahead of it in the lane.*
+
+| Robot | Drive topic | Scan topic | Odometry topic |
+|---|---|---|---|
+| Mine | `/drive` | `/scan` | `/ego_racecar/odom` |
+| Opponent 1 | `/opp_drive` | `/opp_scan` | `/opp_racecar/odom` |
+| Opponent 2 | `/opp2_drive` | `/opp2_scan` | `/opp2_racecar/odom` |
+| Opponent 3 | `/opp3_drive` | `/opp3_scan` | `/opp3_racecar/odom` |
+
+**Overtaking (experimental).** When a robot is closer than 4 m ahead and the car drives straight, it compares the free space on its left and right, leans toward the more open side for about 2.5 s, and limits its speed to 3 m/s. It is a simple extension of Follow-the-Gap, not a planned overtake, and it is not reliable on narrow sections.
+
+---
+
+## 8. Recording and analysing a rosbag
 
 ```bash
-cd ~/F1Tenth-Repository
-colcon build
+mkdir -p ~/f1tenth_bags/dynamic_challenge && cd ~/f1tenth_bags/dynamic_challenge
+ros2 bag record -a -o f1tenth_run_01
+ros2 bag info f1tenth_run_01
+ros2 bag play f1tenth_run_01 --rate 0.5
 ```
 
-#### 1.4. Start the simulation
-
-To start the simulation, make sure you have run `source` in your workspace
-```bash
-cd ~/F1Tenth-Repository
-source install/setup.bash
-```
-
-Then we use the following command to load the simulator:
+`-a` records every topic and makes very large files, so check free disk space first (`df -h ~`). Rosbags are not stored in this repository.
 
 ```bash
-ros2 launch f1tenth_gym_ros gym_bridge_launch.py
+python3 final_project/tools/show_bag.py  ~/f1tenth_bags/<bag>   # path, speed, lap count (PNG)
+python3 final_project/tools/crossings.py ~/f1tenth_bags/<bag>   # every start-line crossing
+python3 final_project/tools/bag_speed.py ~/f1tenth_bags/<bag>   # max / average speed per robot
 ```
 
-The first time you run the command, the simulator will take a little while to load the robot model; subsequent times, it will start up more quickly.
+---
 
-https://github.com/user-attachments/assets/1791be99-73b6-4a22-acc2-6efa6fd40e5f
+## 9. Results
 
-#### 1.4 Execution Issues
-If you encounter an error when running the simulator's `.launch` file, you can use the following command to remove a library that causes errors on certain computers:
-```bash
-python3 -m pip uninstall -y coverage
-sudo apt purge -y python3-coverage
-```
+> Fill in with numbers confirmed by the rosbag. Do not report laps the bag does not show.
 
-Once the library has been removed, we recompile the repository:
-```bash
-cd ~/F1Tenth-Repository
-rm -rf build/ install/ log/
-colcon build --symlink-install
-source install/setup.bash
-```
+| Challenge | Laps completed | Collisions | Best lap | Average lap |
+|---|---|---|---|---|
+| Static obstacles | _ | _ | _ s | _ s |
+| Dynamic obstacles | _ | _ | _ s | _ s |
 
-And the simulator is restarted:
-```bash
-ros2 launch f1tenth_gym_ros gym_bridge_launch.py
-```
+Videos and rosbags: see `videos/EVIDENCE.md` and the README of each challenge.
 
-## 2. Repository Structure
+---
 
-The repository provided was developed based on the various tasks that can be performed within the simulator. Additionally, it includes practical information provided by the competition organizers to help users learn key aspects of autonomous navigation.
+## 10. Troubleshooting
 
-<p align="center">
-  <img src="img/repo.png" />
-  <br />
-  <em>Repository Contents</em>
-</p>
+| Problem | Cause and fix |
+|---|---|
+| `Package 'f1tenth_gym_ros' not found` | The workspace is not sourced. Run the two `source` lines. |
+| Cars do not move | The simulator waits for a drive command from **every** car. Each of `/drive`, `/opp_drive`, `/opp2_drive`, `/opp3_drive` needs `Publisher count: 1`. |
+| Car stays at (0, 0) | The start pose is not on the track. Fix `sx`, `sy`, `stheta` in `sim.yaml` and rebuild. |
+| Config change has no effect | The simulator reads `install/`. Run `colcon build` again. |
+| Only 2 vehicles in RViz | Only my car and opponent 1 have a model. Add `/opp_markers` as a MarkerArray for the others. |
+| `ros2 bag` says the disk is full | Free disk space or record selected topics. |
+| A car stops after touching another | A collision stops the car in the simulator. Restart the simulator. |
 
-#### 2.1. `Laboratories` Folder
+---
 
-This folder contains exercises provided by the competition organizers to help students learn how to use the simulator and the actual robot. There are a total of 7 exercises, covering the following topics:
-- Lab 1: Introduction to ROS 2
-- Lab 2: Automatic Emergency Braking
-- Lab 3: Wall Follower (Control Algorithm)
-- Lab 4: Follow the Gap (Control Algorithm)
-- Lab 5: Pure Pursuit (Motion Planning)
-- Lab 6: Rapidly-exploring Random Tree (RRT)
-- Lab 7: Model Predictive Control (MPC)
+## 11. Limitations
 
-#### 2.2. `Controllers` Package
-As the name suggests, this folder is a ROS package containing several nodes designed to control the robot’s movement—that is, to send direction and speed messages to make the robot follow a specific behavior. It is important to note that these nodes are merely a set of basic functions and structures intended to serve as a guide for each student to write their own version of the code.
-
-<p align="center">
-  <img src="img/controllers.png" />
-  <br />
-  <em>Contents of the Controllers folder</em>
-</p>
-
-There are a total of 6 nodes, each corresponding to a lab exercise. The first lab exercise is an introduction to ROS, so it is not included in this folder.
-
-- `ttc_node.py`: A node designed to contain the code necessary to ensure automatic emergency braking.
-- `pid_node.py`: Node designed to contain a PID controller for tracking one of the walls on the map.
-- `gap_node.py`: Node designed to contain the reactive `Follow the Gap` control and allow the robot to avoid obstacles.
-- `purepursuit_node.py`: Node designed to contain the code necessary for the robot to follow a predefined path.
-- `rrt_node.py`: Node designed to contain the code necessary to use the RRT algorithm and generate local trajectories that allow the robot to move and avoid obstacles.
-- `mpc_node.py`: Node designed to contain the code necessary for the robot to use the `MPC` controller to move.
-
-#### 2.3. `f1tenth_gym_ros` Package
-
-This package contains everything needed for the `f1tenth_gym` simulator to work with ROS, allowing you to use the simulator with Rviz. Generally speaking, few changes will be made to this package, aside from the `maps` and `config` folders.
-
-<p align="center">
-  <img src="img/bridge.png" />
-  <br />
-  <em>Contents of the f1tenth_gym_ros folder</em>
-</p>
-
-**`maps` folder**
-
-As the name suggests, this is where we’ll add all the maps we need for simulation. To add a map, we basically need two files:
-- A `.png` file, which represents the image of our map.
-- A `.yaml` file, which is a map configuration file in ROS 2 used for autonomous navigation.
-
-Whenever a new map needs to be added, we need both files, which are generated using SLAM tools for simultaneous localization and mapping.
-
-A basic structure of a `.yaml` file used for the simulator is as follows:
-
-```bash
-image: levineB.png
-resolution: 0.050000
-origin: [-25.0, -12.75, 0.000000]
-negate: 0
-occupied_thresh: 0.65
-free_thresh: 0.196 que es este arhivo .yaml?
-```
-
-**Explanation of each parameter:**  
-1. **`image: levineB.png`**  
-   - This is the grayscale image representing the map of the environment.  
-   - It is typically generated using tools such as **SLAM Toolbox**, **gmapping**, or **map_server**.  
-
-2. **`resolution: 0.050000`**  
-   - Defines the size of each pixel in **meters/pixel**.  
-   - In this case, each pixel corresponds to **5 cm** in the real world.  
-
-3. **`origin: [-25.0, -12.75, 0.000000]`**  
-   - Defines the position of the map’s origin in the global coordinate system (X, Y, Theta).  
-   - Here, the map origin is at (-25.0, -12.75) meters and **0 radians** of rotation.  
-
-4. **`negate: 0`**  
-   - Indicates whether the image color should be inverted.  
-   - `0` means that **dark values** represent obstacles and **light values** are clear areas.  
-
-5. **`occupied_thresh: 0.65`**  
-   - Threshold limit for considering a pixel **occupied** (obstacle).  
-   - If the pixel intensity is **greater than 65%**, it is considered an **obstacle**.  
-
-6. **`free_thresh: 0.196`**  
-   - Threshold limit for considering a pixel **free**.  
-   - If the pixel intensity is **less than 19.6%**, it is considered a **navigable area**.  
-
-**`config` folder**
-This folder contains a single file named `sim.yaml`. This file contains the settings required for the simulator to function properly. Specifically, we will only modify three sections:
-
-If you want to change the map being used, modify this line:
-```bash
-    map_path: '/home/israel/F1Tenth-Repository/src/f1tenth_gym_ros/maps/levine'
-```
-
-In this case, it uses the `levine.png` map. To ensure we use a different map, we need to place the PNG file in the maps folder and modify the end of the line mentioned above to include the name of our map.
-
-https://github.com/user-attachments/assets/d1302653-d5e6-4022-9df9-a0113e9bdb12
-
-The other section to be modified is:
-```bash
-    # opponent parameters
-    num_agent: 1
-```
-Depending on whether we want 1 or 2 robots to appear in our simulation.
-
-https://github.com/user-attachments/assets/a4a5d284-6bfa-42c0-ae58-5a4694da63ec
-
-And finally:
-```bash
-    # ego starting pose on map
-    sx: 0.0
-    sy: 0.0
-    stheta: 0.0
-
-    # opp starting pose on map
-    sx1: 9.5
-    sy1: 8.5
-    stheta1: 3.14
-```
-This defines the starting position of our robots on the map. If it is set to (0,0,0), the robot appears at the origin defined in the `.yaml` file. If we want it to appear at a different position, we assign values to `x` and `y` to change the position and to `tetha` to modify the orientation.
-
-https://github.com/user-attachments/assets/6269e319-5558-458c-a9b0-5b7240a9e0cd
-
-#### 2.4. `path_planning` Package
-
-When developing autonomous navigation algorithms, it is necessary to include those that, based on a map, generate a global path while minimizing various parameters such as distance traveled, speed, and vehicle dynamics, among others.
-
-This ROS package is designed to store all algorithms developed for the purpose of performing global route planning for our mobile robot.
-
-<p align="center">
-  <img src="img/path_planning.png" />
-  <br />
-  <em>Contents of the path_planning folder</em>
-</p>
-
-The package contains a file named `waypoint_recorder.py`, which serves as a template for a ROS 2 node for an odometry-based waypoint logger. Its purpose is to record the robot’s positions (x, y, orientation w) in a CSV file as it moves, with the goal of serving as the basis for developing a waypoint-based navigation system. It is one of the algorithms mentioned for the `Pure Pursuit` controller, which uses waypoints to follow a defined trajectory.
-
-#### 2.5. `Waypoints` Folder
-
-A folder designed to hold `.csv` files that represent the various waypoints needed to define an overall path for the mobile robot to follow.
-
-**What are Waypoints?**  
-**Waypoints** are reference points in space (generally expressed as (x, y, theta) coordinates) that indicate key positions a robot or vehicle must pass through during navigation.  
-
-In the context of robotics and ROS 2, a waypoint is typically defined as:  
-- **(x, y):** Position in the plane (or in 3D if aerial or underwater navigation is used).  
-- **(theta) or (w):** The robot’s orientation at that point (in radians or quaternions).  
-
-**Why are waypoints useful?**  
-Waypoints are fundamental in multiple robotics and navigation applications:  
-
-1. **Autonomous navigation:** They are used as waypoints to help a robot plan its path from a starting point to a destination.  
-
-2. **Mapping and exploration:** In SLAM (Simultaneous Localization and Mapping), waypoints can mark explored locations or points of interest.  
-
-3. **Trajectory tracking:** A drone or mobile robot can follow a series of predefined waypoints to move in a controlled manner.  
-
-4. **Motion recording and analysis:** Waypoints can be stored to analyze a robot’s trajectory after a simulation or real-world test. 
-
-## 3. Topics in the simulation
-When we run the simulation with a single vehicle and use the `ros2 topic list` command, we get the following topics:
-
-<p align="center">
-  <img src="img/single_agent.png" />
-  <br />
-  <em>Topics with only one vehicle simulated</em>
-</p>
-
-The most important of these are:
-- `/ego_racecar/odom`: This corresponds to the robot’s odometry, where we can obtain position and orientation data.
-- `/scan`: A topic that sends messages from the LIDAR sensor, which provides information about the environment.
-- `/map`: The simulation map, which contains `OccupancyGrip`-type messages.
-- `/tf` and `/tf_static`: Publish the static and dynamic transformation trees present in the simulation.
-- `/drive`: Where messages to move the robot are published, specifically `AckermannDriveStamped` messages.
-- `/initialpose`: Topic that allows resetting the vehicle's position.
-
-When we run the simulation with two vehicles and use the `ros2 topic list` command, we get the following topics:
-<p align="center">
-  <img src="img/two_agents.png" />
-  <br />
-  <em>Topics with 2 simulated vehicles</em>
-</p>
-
-In this case, we have the same topics as we did with a single vehicle in the simulation, and in addition, the topics for the opponent’s vehicle are added:
-- `/opp_scan`: Messages from the opponent’s LIDAR.
-- `/opp_racecar/odom`: The opponent’s odometry.
-- `/opp_drive`: Where messages are published to move the opponent’s robot, such as `AckermannDriveStamped` messages.
-- `/goal_pose`: A topic that allows you to reset the opponent’s vehicle position.
-
-**Note:** When using two agents—that is, two vehicles in the simulation—we must simultaneously publish driving messages to the `/drive` and `/opp_drive` topics. If this is not done and commands are published to only one topic, neither of the two vehicles will move. The simulator detects that messages are being posted to both vehicle movement topics simultaneously, and only then does it allow movement for both; otherwise, it does not.
-
-## 4. Keyboard Teleoperation
-The `teleop_twist_keyboard` keyboard teleoperation node is also installed as part of the simulation dependencies. To enable keyboard teleoperation, set `kb_teleop` to True in `sim.yaml`. After launching the simulation, in another terminal, run:
-
-```bash
-ros2 run teleop_twist_keyboard teleop_twist_keyboard
-```
-To move the vehicle in the simulator, use the following keys:
-- `i`: to move forward.
-- `u`: to move forward and to the left.
-- `o`: to move forward and to the right.
-- `k`: to stop all movement.
-- `,`: to move backward.
-- `m`: to move backward and to the left.
-- `.`: to move backward and to the right
-
-https://github.com/user-attachments/assets/1961d6bf-369a-4c58-9654-8d4c7cdefe19
+- Follow-the-Gap is reactive, follows no racing line, and is slower than a planner-based controller.
+- Overtaking is not planned and may fail in narrow sections or corners.
+- Collisions are detected only by watching the run. The controller does not detect a crash.
+- The static-challenge rosbag was recorded with an earlier controller version, and its printed lap count was higher than the real number of laps (see section 5).
