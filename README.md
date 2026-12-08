@@ -19,6 +19,7 @@ The videos and rosbags are too large for GitHub (a file limit of 100 MB), so the
 ---
 
 ## 1. The Sepang map
+<img width="829" height="766" alt="Screenshot from 2026-11-23 20-59-13" src="https://github.com/user-attachments/assets/0fa93e05-0cc3-4d3e-bc8e-3fe6ef0da15b" />
 
 ![Sepang map](img/Sepang_map.png)
 
