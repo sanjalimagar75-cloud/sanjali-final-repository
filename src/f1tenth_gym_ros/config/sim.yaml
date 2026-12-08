@@ -42,21 +42,33 @@ bridge:
     scan_beams: 1080
 
     # map parameters
-    map_path: '/home/your_user/F1Tenth-Repository/src/f1tenth_gym_ros/maps/levine'
+    map_path: '/home/sanjali/F1Tenth-Repository/src/f1tenth_gym_ros/maps/Sepang_map'
     map_img_ext: '.png'
 
     # opponent parameters
-    num_agent: 1
+    num_agent: 4
 
     # ego starting pose on map
-    sx: 0.0
-    sy: 0.0
-    stheta: 0.0
+    sx: 9.23
+    sy: 0.79
+    stheta: -3.06
 
     # opp starting pose on map
-    sx1: 9.5
-    sy1: 8.5
-    stheta1: 3.14
+
+    # opp starting poses on map
+
+    # opp starting poses on map
+
+    # opp starting poses on map
+    sx1: 4.23
+    sy1: 0.31
+    stheta1: -3.05
+    sx2: -0.76
+    sy2: -0.10
+    stheta2: -3.07
+    sx3: -5.76
+    sy3: -0.52
+    stheta3: -3.07
 
     # teleop
     kb_teleop: True
