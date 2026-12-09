@@ -71,32 +71,7 @@ Step 2: draw the obstacles on the map
 
 draw_static_obstacles.py draws a 0.5 m x 0.5 m black square at each point and saves a new image, so the clean map is never overwritten. It uses the pixel formula from section 1. The map reader needs a .yaml with the same name, so copy it and change the image name:
 
-bash
-cd ~/sanjali-final-repository/src/f1tenth_gym_ros/maps
-python3 ../../../final_project/static_challenge/draw_static_obstacles.py .
-cp Sepang_map.yaml Sepang_map_static_obstacles.yaml
-sed -i 's/Sepang_map.png/Sepang_map_static_obstacles.png/' Sepang_map_static_obstacles.yaml
 
-Then edit src/f1tenth_gym_ros/config/sim.yaml:
-
-yaml
-map_path: '/home/<user>/sanjali-final-repository/src/f1tenth_gym_ros/maps/Sepang_map_static_obstacles'
-num_agent: 1        # only my car
-
-With num_agent: 1 no other car is needed. With 2 or more cars the simulator does not step until every car receives a drive command, and the extra cars sit on the track. For my recorded run I used num_agent: 2 and a parked second car (ros2 topic pub -r 20 /opp_drive ackermann_msgs/msg/AckermannDriveStamped "{drive: {speed: 0.0, steering_angle: 0.0}}").
-
-Rebuild (the simulator reads install/, not src/):
-
-bash
-cd ~/sanjali-final-repository
-colcon build --packages-select f1tenth_gym_ros
-source install/setup.bash
-Step 3: run
-bash
-# Terminal 1: simulator (RViz opens; check that the 5 black squares are between the walls)
-ros2 launch f1tenth_gym_ros gym_bridge_launch.py
-# Terminal 2: my controller (start it last)
-python3 final_project/static_challenge/follow_the_gap.py
 Step 4: test one lap before recording
 
 Watch one lap with no recording. The car must pass all 5 obstacles and the terminal must print LAP 1/10. If it hits one, note which one and tune before the real run (see the table below).
