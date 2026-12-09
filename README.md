@@ -194,9 +194,47 @@ LAP 3/10 | time: 146.40 s | best: 145.95 s
 
 Five 0.5 m obstacles are drawn on points of the track. See `final_project/static_challenge/README.md` for the run commands, the evidence and the result.
 
+**How to run (Static Obstacles):**
+
+```bash
+# Terminal 1: Launch the simulator with Sepang map
+source /opt/ros/humble/setup.bash
+source ~/sanjali-final-repository/install/setup.bash
+ros2 launch f1tenth_gym_ros gym_bridge_launch.py
+
+# Terminal 2: Run the Follow-the-Gap controller
+source /opt/ros/humble/setup.bash
+source ~/sanjali-final-repository/install/setup.bash
+ros2 run controllers gap_node
+
+# Terminal 3 (optional): Run the lap timer
+source /opt/ros/humble/setup.bash
+source ~/sanjali-final-repository/install/setup.bash
+ros2 run controllers lap_timer_node
+```
+
 ## 7. Challenge 2: dynamic obstacles
 
 The standard simulator bridge supports only 2 cars, so I modified `gym_bridge.py` to support 4 (my car plus 3 opponents). The opponents start 5 m, 10 m and 15 m ahead of my car, each running its own Follow-the-Gap at a lower speed (`speed = FACTOR * min(v_steer, v_front)`). See `final_project/dynamic_challenge/README.md`.
+
+**How to run (Dynamic Obstacles - 4 cars):**
+
+```bash
+# Terminal 1: Launch the 4-car simulator
+source /opt/ros/humble/setup.bash
+source ~/sanjali-final-repository/install/setup.bash
+ros2 launch f1tenth_gym_ros gym_bridge_launch.py
+
+# Terminal 2: Run your ego controller
+source /opt/ros/humble/setup.bash
+source ~/sanjali-final-repository/install/setup.bash
+ros2 run controllers competition_node
+
+# Terminal 3, 4, 5: Run the 3 opponent controllers
+ros2 run controllers opp_controller_node --ros-args -p opp_id:=1
+ros2 run controllers opp_controller_node --ros-args -p opp_id:=2
+ros2 run controllers opp_controller_node --ros-args -p opp_id:=3
+```
 
 ![Four vehicles at the start](img)<img width="1213" height="744" alt="four vehicle" src="https://github.com/user-attachments/assets/8fca3117-d7b9-4d97-8a50-5c4ea5d7bede" />
 
