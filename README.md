@@ -9,7 +9,7 @@ This repository follows the layout of the course repository (<https://github.com
 
 ## Evidence: videos, rosbags and results
 
-| Challenge | Video | Rosbag | Code and lap times |
+| Challenge | Video | Rosbag | 
 |---|---|---|---|
 | Challenge 1: 5 static obstacles | [Watch the video](https://youtu.be/raXzAPs4D4o) |
 LINK) | [`final_project/static_challenge/`](final_project/static_challenge/) |
