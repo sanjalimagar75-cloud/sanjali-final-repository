@@ -67,7 +67,48 @@ The 5 obstacles of the static challenge are 0.5 m squares drawn on points that t
 | 5 | 16.79 | 1.77 |
 
 ### Why this map matters for the controller
+Step 2: draw the obstacles on the map
 
+draw_static_obstacles.py draws a 0.5 m x 0.5 m black square at each point and saves a new image, so the clean map is never overwritten. It uses the pixel formula from section 1. The map reader needs a .yaml with the same name, so copy it and change the image name:
+
+bash
+cd ~/sanjali-final-repository/src/f1tenth_gym_ros/maps
+python3 ../../../final_project/static_challenge/draw_static_obstacles.py .
+cp Sepang_map.yaml Sepang_map_static_obstacles.yaml
+sed -i 's/Sepang_map.png/Sepang_map_static_obstacles.png/' Sepang_map_static_obstacles.yaml
+
+Then edit src/f1tenth_gym_ros/config/sim.yaml:
+
+yaml
+map_path: '/home/<user>/sanjali-final-repository/src/f1tenth_gym_ros/maps/Sepang_map_static_obstacles'
+num_agent: 1        # only my car
+
+With num_agent: 1 no other car is needed. With 2 or more cars the simulator does not step until every car receives a drive command, and the extra cars sit on the track. For my recorded run I used num_agent: 2 and a parked second car (ros2 topic pub -r 20 /opp_drive ackermann_msgs/msg/AckermannDriveStamped "{drive: {speed: 0.0, steering_angle: 0.0}}").
+
+Rebuild (the simulator reads install/, not src/):
+
+bash
+cd ~/sanjali-final-repository
+colcon build --packages-select f1tenth_gym_ros
+source install/setup.bash
+Step 3: run
+bash
+# Terminal 1: simulator (RViz opens; check that the 5 black squares are between the walls)
+ros2 launch f1tenth_gym_ros gym_bridge_launch.py
+# Terminal 2: my controller (start it last)
+python3 final_project/static_challenge/follow_the_gap.py
+Step 4: test one lap before recording
+
+Watch one lap with no recording. The car must pass all 5 obstacles and the terminal must print LAP 1/10. If it hits one, note which one and tune before the real run (see the table below).
+
+Step 5: the 10-lap run
+Start the screen recording with RViz and the terminal side by side, so the car, the LAP n/10 lines and the lap times are visible.
+Start the rosbag, then the simulator, then the controller (section 8).
+Do not click anything in RViz while it runs. After lap 10 the controller prints FINISHED and stops the car.
+Keep lap_times.csv, because the next run overwrites it.
+Check the rosbag with final_project/tools/crossings.py, so the number of laps you report is the number the bag shows.
+
+A run counts only if the car never touches an obstacle or a wall. If it crashes, restart from lap 1.
 1. **The map contains only wall lines.** The area outside the track is also white (free) in the image, so a pixel being "free" does not mean it is on the track. My first obstacle placement used this test and put obstacles outside the lane. I fixed it by placing them on points the car had really driven through.
 2. **The narrow lane limits the safety settings.** A 0.45 m bubble and a 1.5 m gap threshold made the car stop in front of obstacle 1, so I use 0.35 m and 0.9 m.
 3. **The parallel lanes confuse a start-line lap counter.** The counter fired on both lanes in one recording and produced false laps. I fixed it with a minimum lap time (section 5).
