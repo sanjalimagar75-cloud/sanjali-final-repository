@@ -13,6 +13,7 @@ This repository follows the layout of the course repository (<https://github.com
 |---|---|---|---|
 | Challenge 1: 5 static obstacles | [Watch the video](https://youtu.be/raXzAPs4D4o) |
 LINK) | [`final_project/static_challenge/`](final_project/static_challenge/) |
+
 | Challenge 2: 3 extra robots | [Watch the video](https://youtu.be/TAmo7gat6jg
 | [Download the rosbag](DYNAMIC_ROSBAG_LINK) | [`final_project/dynamic_challenge/`](final_project/dynamic_challenge/) |
 
