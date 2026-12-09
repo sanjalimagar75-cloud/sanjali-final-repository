@@ -11,10 +11,8 @@ This repository follows the layout of the course repository (<https://github.com
 
 | Challenge | Video | Rosbag | 
 |---|---|---|---|
-| Challenge 1: 5 static obstacles | [Watch the video](https://youtu.be/raXzAPs4D4o) |
-LINK) | [`final_project/static_challenge/`](final_project/static_challenge/) |
-Challenge 2: 3 extra robots | [Watch the video](https://youtu.be/TAmo7gat6jg
-| [Download the rosbag](DYNAMIC_ROSBAG_LINK) | [`final_project/dynamic_challenge/`](final_project/dynamic_challenge/) |
+| Challenge 1: 5 static obstacles | [Watch the video](https://youtu.be/raXzAPs4D4o) | [Download the rosbag](STATIC_ROSBAG_LINK) | [`final_project/static_challenge/`](final_project/static_challenge/) |
+| Challenge 2: 3 extra robots | [Watch the video](https://youtu.be/TAmo7gat6jg) | [Download the rosbag](DYNAMIC_ROSBAG_LINK) | [`final_project/dynamic_challenge/`](final_project/dynamic_challenge/) |
 
 The videos and rosbags are too large for GitHub (a file limit of 100 MB), so they are hosted online and linked above. To replay a rosbag: unzip it, then run `ros2 bag info <folder>` and `ros2 bag play <folder>`. The analysis of each rosbag (bag info, start-line crossings, path and speed plot) is in the `rosbag_analysis/` folder of each challenge.
 https://drive.google.com/drive/folders/1_3dMiUADI4ludajG2XXVX95U1QFukRDY?usp=drive_link
@@ -68,23 +66,7 @@ The 5 obstacles of the static challenge are 0.5 m squares drawn on points that t
 | 5 | 16.79 | 1.77 |
 
 ### Why this map matters for the controller
-Step 2: draw the obstacles on the map
 
-draw_static_obstacles.py draws a 0.5 m x 0.5 m black square at each point and saves a new image, so the clean map is never overwritten. It uses the pixel formula from section 1. The map reader needs a .yaml with the same name, so copy it and change the image name:
-
-
-Step 4: test one lap before recording
-
-Watch one lap with no recording. The car must pass all 5 obstacles and the terminal must print LAP 1/10. If it hits one, note which one and tune before the real run (see the table below).
-
-Step 5: the 10-lap run
-Start the screen recording with RViz and the terminal side by side, so the car, the LAP n/10 lines and the lap times are visible.
-Start the rosbag, then the simulator, then the controller (section 8).
-Do not click anything in RViz while it runs. After lap 10 the controller prints FINISHED and stops the car.
-Keep lap_times.csv, because the next run overwrites it.
-Check the rosbag with final_project/tools/crossings.py, so the number of laps you report is the number the bag shows.
-
-A run counts only if the car never touches an obstacle or a wall. If it crashes, restart from lap 1.
 1. **The map contains only wall lines.** The area outside the track is also white (free) in the image, so a pixel being "free" does not mean it is on the track. My first obstacle placement used this test and put obstacles outside the lane. I fixed it by placing them on points the car had really driven through.
 2. **The narrow lane limits the safety settings.** A 0.45 m bubble and a 1.5 m gap threshold made the car stop in front of obstacle 1, so I use 0.35 m and 0.9 m.
 3. **The parallel lanes confuse a start-line lap counter.** The counter fired on both lanes in one recording and produced false laps. I fixed it with a minimum lap time (section 5).
@@ -172,6 +154,14 @@ The controller runs at about 40 Hz although the simulator publishes scans at 250
 | `min_gap_range` | 0.9 m | A beam is free if it sees farther than this |
 | `max_steer` | 0.4189 rad | Steering limit (about 24°) |
 | `alpha` | 0.35 | Steering smoothing |
+| `max_speed` (`gap_node.py`) | 7.0 m/s | Maximum velocity in the static challenge |
+| `max_speed` (`competition_node.py`) | 1.5 m/s | Maximum velocity in the dynamic challenge |
+
+### Velocity control
+
+- **Static challenge (`gap_node.py`):** Adaptive velocity scales `max_speed` (7.0 m/s) by both front clearance and steering angle:
+  `speed = max_speed * clearance_factor * steering_factor`, clipped to `[0.0, 7.0]` m/s, where `clearance_factor = clip((front_clearance - stop_distance) / 1.6, 0.0, 1.0)` and `steering_factor = 1.0 - 0.35 * |steering_angle| / max_steering`.
+- **Dynamic challenge (`competition_node.py`):** Uses `max_speed = 1.5` m/s, with adaptive obstacle-avoidance velocity capped at `0.8` m/s (`min(0.8, max(0.0, 0.7 * (clearance - stop_distance)))`) and reduced speed during sharp turns.
 
 ---
 
@@ -237,7 +227,7 @@ ros2 run controllers opp_controller_node --ros-args -p opp_id:=2
 ros2 run controllers opp_controller_node --ros-args -p opp_id:=3
 ```
 
-![Four vehicles at the start](img)<img width="1213" height="744" alt="four vehicle" src="https://github.com/user-attachments/assets/8fca3117-d7b9-4d97-8a50-5c4ea5d7bede" />
+<img width="1213" height="744" alt="four vehicle" src="https://github.com/user-attachments/assets/8fca3117-d7b9-4d97-8a50-5c4ea5d7bede" />
 
 
 *The 4-car start in RViz: my car (small car model, at the rear) and the three opponents (red, blue and yellow boxes) ahead of it in the lane.*
