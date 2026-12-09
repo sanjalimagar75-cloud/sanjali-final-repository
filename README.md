@@ -9,14 +9,14 @@ This repository follows the layout of the course repository (<https://github.com
 
 ## Evidence: videos, rosbags and results
 
-| Challenge | Video | Rosbag | Code and lap times |
-|---|---|---|---|
-| Challenge 1: 5 static obstacles | [Watch the video](https://youtu.be/raXzAPs4D4o) | [Download the rosbag](STATIC_ROSBAG_LINK) | [`final_project/static_challenge/`](final_project/static_challenge/) |
-|
-Challenge 2: 3 extra robots | [Watch the video](https://youtu.be/TAmo7gat6jg) | [Download the rosbag](DYNAMIC_ROSBAG_LINK) | [`final_project/dynamic_challenge/`](final_project/dynamic_challenge/) |
+| Challenge | Video | Rosbag |
+|---|---|---|
+| Challenge 1: 5 static obstacles | [Watch the video](https://youtu.be/raXzAPs4D4o) | [Download the rosbag](STATIC_ROSBAG_LINK) |
+| Challenge 2: 3 extra robots | [Watch the video](https://youtu.be/TAmo7gat6jg) | [Download the rosbag](DYNAMIC_ROSBAG_LINK) |
 
 The videos and rosbags are too large for GitHub (a file limit of 100 MB), so they are hosted online and linked above. To replay a rosbag: unzip it, then run `ros2 bag info <folder>` and `ros2 bag play <folder>`. The analysis of each rosbag (bag info, start-line crossings, path and speed plot) is in the `rosbag_analysis/` folder of each challenge.
 https://drive.google.com/drive/folders/1_3dMiUADI4ludajG2XXVX95U1QFukRDY?usp=drive_link
+
 ---
 
 ## 1. The Sepang map
